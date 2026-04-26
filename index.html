@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<title>Betoniaineopin AMK-peli</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: radial-gradient(circle at top, #334155, #020617);
+  color: white;
+  text-align: center;
+}
+
+h1 {
+  color: #facc15;
+  font-size: 42px;
+}
+
+.kortti {
+  max-width: 760px;
+  margin: 20px auto;
+  padding: 25px;
+  background: rgba(15, 23, 42, 0.9);
+  border-radius: 22px;
+  box-shadow: 0 0 30px rgba(34, 197, 94, 0.25);
+}
+
+.stats {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  background: #1e293b;
+  padding: 12px 18px;
+  border-radius: 14px;
+  font-size: 18px;
+}
+
+input {
+  padding: 14px;
+  font-size: 20px;
+  border-radius: 12px;
+  border: none;
+  text-align: center;
+  width: 80%;
+  max-width: 420px;
+}
+
+button {
+  padding: 13px 20px;
+  margin: 8px;
+  font-size: 17px;
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  background: #22c55e;
+  color: #052e16;
+  font-weight: bold;
+}
+
+button:hover {
+  background: #86efac;
+}
+
+.varoitus {
+  background: #facc15;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 15px;
+}
+
+th {
+  color: #facc15;
+}
+
+td, th {
+  padding: 10px;
+  border-bottom: 1px solid #334155;
+}
+
+textarea {
+  width: 90%;
+  height: 120px;
+  border-radius: 14px;
+  padding: 12px;
+  font-size: 15px;
+}
+
+#palaute {
+  font-size: 24px;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🧱 Betoniaineopin AMK-peli</h1>
+
+<div class="kortti">
+  <h2 id="taso">Taso 1: Perusteet</h2>
+
+  <div class="stats">
+    <div class="badge">Kysymys: <span id="numero">1</span>/<span id="maara"></span></div>
+    <div class="badge">Pisteet: <span id="pisteet">0</span></div>
+    <div class="badge">Aika: <span id="aika">180</span> s</div>
+  </div>
+</div>
+
+<div class="kortti" id="peli">
+  <h2 id="kysymys"></h2>
+  <input id="vastaus" placeholder="Kirjoita vastaus">
+  <br>
+  <button onclick="tarkista()">Tarkista</button>
+  <button class="varoitus" onclick="naytaVihje()">Näytä vihje</button>
+  <p id="palaute"></p>
+</div>
+
+<div class="kortti" id="loppu" style="display:none;">
+  <h2>🏁 Peli päättyi</h2>
+  <p id="lopputulos"></p>
+
+  <input id="nimi" placeholder="Kirjoita nimesi">
+  <br>
+  <button onclick="tallennaFirebaseen()">Tallenna highscoreen</button>
+
+  <h3>📋 Kopioitava merkki</h3>
+  <textarea id="merkki" readonly></textarea>
+  <br>
+  <button onclick="kopioiMerkki()">Kopioi merkki</button>
+  <button onclick="location.reload()">Aloita alusta</button>
+</div>
+
+<div class="kortti">
+  <h2>🏆 Firebase Highscore TOP 10</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Nimi</th>
+        <th>Pisteet</th>
+        <th>Aikaa jäi</th>
+      </tr>
+    </thead>
+    <tbody id="highscoreLista"></tbody>
+  </table>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  getDocs,
+  query,
+  orderBy,
+  limit
+} from "https://www.gstatic.com/firebasejs/12.12.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDzP6kf7Lzj61LdYk0jOnLgerF6mR5ZP8I",
+  authDomain: "betonipeli.firebaseapp.com",
+  projectId: "betonipeli",
+  storageBucket: "betonipeli.firebasestorage.app",
+  messagingSenderId: "598753763725",
+  appId: "1:598753763725:web:0faa159bd9ea8d45179dc4",
+  measurementId: "G-2WJS4G8MHC"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const kysymykset = [
+  {
+    taso: "Taso 1: Perusteet",
+    k: "Mikä betonin osa toimii sideaineena?",
+    v: "sementti",
+    vihje: "Se reagoi veden kanssa."
+  },
+  {
+    taso: "Taso 1: Perusteet",
+    k: "Mitä tarkoittaa hydrataatio?",
+    v: "sementin ja veden reaktio",
+    vihje: "Kemiallinen reaktio, jossa betoni kovettuu."
+  },
+  {
+    taso: "Taso 2: Vesi-sementtisuhde",
+    k: "Laske v/s: vettä 180 kg ja sementtiä 360 kg.",
+    v: "0.5",
+    vihje: "vesi jaetaan sementillä."
+  },
+  {
+    taso: "Taso 2: Vesi-sementtisuhde",
+    k: "Mitä liika vesi yleensä tekee betonille?",
+    v: "heikentää",
+    vihje: "Lisää huokoisuutta."
+  },
+  {
+    taso: "Taso 3: Lisäaineet",
+    k: "Mikä lisäaine parantaa työstettävyyttä ilman veden lisäämistä?",
+    v: "notkistin",
+    vihje: "Nimi liittyy betonin notkeuteen."
+  },
+  {
+    taso: "Taso 3: Lisäaineet",
+    k: "Mikä rakenne parantaa pakkasenkestävyyttä betonissa?",
+    v: "ilmahuokoset",
+    vihje: "Antaa jäätyvälle vedelle tilaa."
+  },
+  {
+    taso: "Taso 4: Lujuus",
+    k: "Mitä C30/37 kuvaa betonissa?",
+    v: "lujuusluokka",
+    vihje: "Liittyy puristuslujuuteen."
+  },
+  {
+    taso: "Taso 4: Lujuus",
+    k: "Miksi jälkihoito on tärkeää?",
+    v: "estää kuivumista",
+    vihje: "Betoni tarvitsee kosteutta kovettuakseen."
+  },
+  {
+    taso: "Taso 5: Soveltaminen",
+    k: "Jos vettä on 200 kg ja sementtiä 400 kg, mikä on v/s?",
+    v: "0.5",
+    vihje: "200 / 400."
+  },
+  {
+    taso: "Taso 5: Soveltaminen",
+    k: "Mikä on liian suuren v/s-suhteen seuraus betonin tiiviydelle?",
+    v: "huononee",
+    vihje: "Huokoisuus kasvaa."
+  }
+];
+
+let i = 0;
+let pisteet = 0;
+let aika = 180;
+let peliKaynnissa = true;
+let tallennettu = false;
+
+document.getElementById("maara").innerText = kysymykset.length;
+
+function nayta() {
+  document.getElementById("numero").innerText = i + 1;
+  document.getElementById("taso").innerText = kysymykset[i].taso;
+  document.getElementById("kysymys").innerText = kysymykset[i].k;
+  document.getElementById("vastaus").value = "";
+}
+
+window.tarkista = function () {
+  if (!peliKaynnissa) return;
+
+  const vastaus = document.getElementById("vastaus").value
+    .trim()
+    .toLowerCase()
+    .replace(",", ".");
+
+  const oikea = kysymykset[i].v.toLowerCase();
+
+  if (vastaus.includes(oikea)) {
+    pisteet++;
+    document.getElementById("pisteet").innerText = pisteet;
+    document.getElementById("palaute").innerText = "🔥 Oikein! Umpiluuhun meni!";
+  } else {
+    document.getElementById("palaute").innerText =
+      "❌ Väärin. Oikea vastaus: " + kysymykset[i].v;
+  }
+
+  i++;
+
+  if (i < kysymykset.length) {
+    setTimeout(() => {
+      document.getElementById("palaute").innerText = "";
+      nayta();
+    }, 1200);
+  } else {
+    setTimeout(lopetaPeli, 1200);
+  }
+};
+
+window.naytaVihje = function () {
+  document.getElementById("palaute").innerText = "💡 Vihje: " + kysymykset[i].vihje;
+};
+
+function lopetaPeli() {
+  peliKaynnissa = false;
+  document.getElementById("peli").style.display = "none";
+  document.getElementById("loppu").style.display = "block";
+
+  document.getElementById("lopputulos").innerText =
+    "Sait " + pisteet + " / " + kysymykset.length + " pistettä. Aikaa jäi " + aika + " sekuntia.";
+
+  teeMerkki();
+}
+
+function teeMerkki() {
+  const prosentti = pisteet / kysymykset.length;
+  let arvosana = "Hylätty";
+
+  if (prosentti >= 0.9) arvosana = "5";
+  else if (prosentti >= 0.8) arvosana = "4";
+  else if (prosentti >= 0.7) arvosana = "3";
+  else if (prosentti >= 0.6) arvosana = "2";
+  else if (prosentti >= 0.5) arvosana = "1";
+
+  document.getElementById("merkki").value =
+`🎓 BETONIAINEOPIN MERKKI
+Suoritus: AMK-tason betoniaineopin peli
+Pisteet: ${pisteet} / ${kysymykset.length}
+Aikaa jäi: ${aika} s
+Arvosana: ${arvosana}
+Taso: Betoniaineopin perusteet ja soveltaminen
+🧱 Umpiluuhun meni!`;
+}
+
+window.kopioiMerkki = function () {
+  const teksti = document.getElementById("merkki");
+  teksti.select();
+  document.execCommand("copy");
+  alert("Merkki kopioitu!");
+};
+
+window.tallennaFirebaseen = async function () {
+  if (tallennettu) {
+    alert("Tulos on jo tallennettu.");
+    return;
+  }
+
+  const nimi = document.getElementById("nimi").value.trim();
+
+  if (nimi === "") {
+    alert("Kirjoita nimi ensin.");
+    return;
+  }
+
+  await addDoc(collection(db, "betoni_scores"), {
+    nimi: nimi,
+    pisteet: pisteet,
+    aikaaJaljella: aika
+  });
+
+  tallennettu = true;
+  alert("Tallennettu Firebaseen!");
+  haeHighscore();
+};
+
+async function haeHighscore() {
+  const q = query(
+    collection(db, "betoni_scores"),
+    orderBy("pisteet", "desc"),
+    orderBy("aikaaJaljella", "desc"),
+    limit(10)
+  );
+
+  const snapshot = await getDocs(q);
+  let html = "";
+  let sija = 1;
+
+  snapshot.forEach((doc) => {
+    const r = doc.data();
+    html += `
+      <tr>
+        <td>${sija}</td>
+        <td>${r.nimi}</td>
+        <td>${r.pisteet}</td>
+        <td>${r.aikaaJaljella} s</td>
+      </tr>
+    `;
+    sija++;
+  });
+
+  document.getElementById("highscoreLista").innerHTML = html;
+}
+
+setInterval(() => {
+  if (!peliKaynnissa) return;
+
+  aika--;
+  document.getElementById("aika").innerText = aika;
+
+  if (aika <= 0) {
+    aika = 0;
+    lopetaPeli();
+  }
+}, 1000);
+
+nayta();
+haeHighscore();
+</script>
+
+</body>
+</html>
